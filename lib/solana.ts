@@ -1,8 +1,17 @@
 import BigNumber from "bignumber.js";
-import { encodeURL, createTransfer } from "@solana/pay";
+import { encodeURL } from "@solana/pay";
+import {
+  createAssociatedTokenAccountIdempotentInstruction,
+  createTransferCheckedInstruction,
+  getAssociatedTokenAddressSync,
+  getMint,
+  TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+} from "@solana/spl-token";
 import {
   Connection,
   Keypair,
+  LAMPORTS_PER_SOL,
   PublicKey,
   SystemProgram,
   Transaction,
@@ -12,6 +21,9 @@ import {
 } from "@solana/web3.js";
 import { rpcUrlFor } from "./config";
 import type { Cluster } from "./mints";
+
+const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+const RENT_EXEMPT_ACCOUNT = 1_000_000;
 
 const connections = new Map<string, Connection>();
 
@@ -73,6 +85,29 @@ export function serializeTransaction(transaction: Transaction | VersionedTransac
   return Buffer.from(bytes).toString("base64");
 }
 
+export function memoInstruction(memo: string): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: MEMO_PROGRAM_ID,
+    keys: [],
+    data: Buffer.from(memo, "utf8"),
+  });
+}
+
+export function solTransferInstruction(input: {
+  payer: PublicKey;
+  recipient: PublicKey;
+  lamports: number;
+  reference: PublicKey;
+}): TransactionInstruction {
+  const instruction = SystemProgram.transfer({
+    fromPubkey: input.payer,
+    toPubkey: input.recipient,
+    lamports: input.lamports,
+  });
+  instruction.keys.push({ pubkey: input.reference, isSigner: false, isWritable: false });
+  return instruction;
+}
+
 export async function buildDirectTransfer(input: {
   cluster: Cluster;
   payer: PublicKey;
@@ -82,18 +117,71 @@ export async function buildDirectTransfer(input: {
   reference: PublicKey;
   memo: string;
 }): Promise<Transaction> {
-  return createTransfer(
-    getConnection(input.cluster),
-    input.payer,
-    {
-      recipient: input.recipient,
-      amount: new BigNumber(input.amount),
-      splToken: input.splToken,
-      reference: input.reference,
-      memo: input.memo,
-    },
-    { commitment: "confirmed" },
+  const connection = getConnection(input.cluster);
+  const transaction = new Transaction();
+  transaction.feePayer = input.payer;
+  transaction.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+
+  if (!input.splToken) {
+    const lamports = new BigNumber(input.amount)
+      .times(LAMPORTS_PER_SOL)
+      .integerValue(BigNumber.ROUND_FLOOR)
+      .toNumber();
+    const sender = await connection.getAccountInfo(input.payer);
+    if (!sender) {
+      throw new Error(
+        input.cluster === "devnet"
+          ? "This wallet has no practice Solana yet. Open the faucet, add some, then try again."
+          : "This wallet has no Solana yet. Add a little for the network fee, then try again.",
+      );
+    }
+    if (sender.lamports < lamports + 5_000) {
+      throw new Error("This wallet doesn't have enough Solana to cover the bill and the small network fee.");
+    }
+    const recipient = await connection.getAccountInfo(input.recipient);
+    if (!recipient && lamports < RENT_EXEMPT_ACCOUNT) {
+      throw new Error("This bill is too small to open a new shop wallet. Use a wallet that has received Solana before.");
+    }
+    transaction.add(memoInstruction(input.memo));
+    transaction.add(solTransferInstruction({ payer: input.payer, recipient: input.recipient, lamports, reference: input.reference }));
+    return transaction;
+  }
+
+  const mintInfo = await connection.getAccountInfo(input.splToken);
+  if (!mintInfo) throw new Error("This coin isn't on this network, so it can't be sent.");
+  const program = mintInfo.owner.equals(TOKEN_2022_PROGRAM_ID) ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID;
+  const mint = await getMint(connection, input.splToken, "confirmed", program);
+  const raw = BigInt(
+    new BigNumber(input.amount).times(new BigNumber(10).pow(mint.decimals)).integerValue(BigNumber.ROUND_FLOOR).toFixed(0),
   );
+  const senderAta = getAssociatedTokenAddressSync(input.splToken, input.payer, true, program);
+  const recipientAta = getAssociatedTokenAddressSync(input.splToken, input.recipient, true, program);
+  if (!(await connection.getAccountInfo(senderAta))) {
+    throw new Error("This wallet doesn't have that coin yet.");
+  }
+  const transfer = createTransferCheckedInstruction(
+    senderAta,
+    input.splToken,
+    recipientAta,
+    input.payer,
+    raw,
+    mint.decimals,
+    [],
+    program,
+  );
+  transfer.keys.push({ pubkey: input.reference, isSigner: false, isWritable: false });
+  transaction.add(
+    createAssociatedTokenAccountIdempotentInstruction(
+      input.payer,
+      recipientAta,
+      input.recipient,
+      input.splToken,
+      program,
+    ),
+  );
+  transaction.add(memoInstruction(input.memo));
+  transaction.add(transfer);
+  return transaction;
 }
 
 export function transferRequestUrl(input: {
@@ -159,10 +247,13 @@ export async function airdropDevnetSol(wallet: string): Promise<string> {
   } catch (error) {
     recent.delete(wallet);
     const message = error instanceof Error ? error.message : "";
-    if (/429|airdrop|limit/i.test(message)) {
-      throw new Error("The practice faucet is busy. Try the public faucet, or wait a minute.");
+    if (/410|faucet is closed|Gone/i.test(message)) {
+      throw new Error("This app can't hand out practice Solana on the public network. Use the faucet link, paste your wallet address, then come back.");
     }
-    throw new Error("Practice Solana couldn't be added just now. Try the public faucet.");
+    if (/429|airdrop|limit/i.test(message)) {
+      throw new Error("The practice faucet is busy. Use the faucet link, or wait a minute.");
+    }
+    throw new Error("Practice Solana couldn't be added from here. Use the faucet link instead.");
   }
 }
 

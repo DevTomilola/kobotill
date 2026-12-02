@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { Keypair } from "@solana/web3.js";
 
 export function newInvoiceId(): string {
-  return randomBytes(9).toString("base64url");
+  return randomBytes(8).toString("hex");
 }
 
 export function newShopKey(): string {

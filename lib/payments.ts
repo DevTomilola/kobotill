@@ -1,7 +1,7 @@
 import BigNumber from "bignumber.js";
 import { validateTransfer } from "@solana/pay";
 import { PublicKey } from "@solana/web3.js";
-import { formatRawAmount } from "./quotes";
+import { decimalToScaled, formatRawAmount } from "./quotes";
 import { paymentExpectations } from "./expectations";
 import { USDC_MAINNET, usdcMint } from "./mints";
 import { buildQuote, inputMintFor } from "./pricing";
@@ -159,7 +159,10 @@ export async function buildSolanaPayTransaction(invoice: Invoice, account: strin
     });
   } catch (error) {
     console.error("transfer build failed", error instanceof Error ? error.message : error);
-    throw new Error("The payment could not be prepared. Check the shop's wallet address and try again.");
+    if (error instanceof Error && /wallet|coin|faucet|network fee|isn't on this network|too small/i.test(error.message)) {
+      throw error;
+    }
+    throw new Error("The payment could not be prepared. Check the wallet and try again.");
   }
   let settlement = "direct" as const;
 
@@ -260,7 +263,12 @@ export async function confirmInvoice(invoice: Invoice): Promise<Invoice> {
         }
       }
       const matched = await matchesTransfer(connection, info.signature, recipient, reference, memo, expected.amount, expected.mint);
-      if (!matched) continue;
+      const received =
+        !matched && expected.kind === "spl" && expected.mint
+          ? await tokenDelta(fresh, info.signature, expected.mint)
+          : null;
+      const needed = expected.kind === "spl" ? decimalToScaled(expected.amount, expected.decimals) : 0n;
+      if (!matched && (received == null || received < needed)) continue;
       const current = getInvoice(fresh.id);
       if (current?.status === "paid") return current;
       markPaid(fresh.id, {
@@ -310,12 +318,15 @@ async function matchesTransfer(
 }
 
 async function usdcDelta(invoice: Invoice, signature: string): Promise<bigint | null> {
+  return tokenDelta(invoice, signature, usdcMint(invoice.cluster));
+}
+
+async function tokenDelta(invoice: Invoice, signature: string, mint: string): Promise<bigint | null> {
   const tx = await getConnection(invoice.cluster).getTransaction(signature, {
     commitment: "confirmed",
     maxSupportedTransactionVersion: 0,
   });
   if (!tx?.meta || tx.meta.err) return null;
-  const mint = usdcMint(invoice.cluster);
   const pre = tx.meta.preTokenBalances?.find((balance) => balance.mint === mint && balance.owner === invoice.merchantWallet);
   const post = tx.meta.postTokenBalances?.find((balance) => balance.mint === mint && balance.owner === invoice.merchantWallet);
   if (!post?.uiTokenAmount?.amount) return null;

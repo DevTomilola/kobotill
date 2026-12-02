@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { resolveCoinInput } from "../lib/coins";
 import { paymentExpectations } from "../lib/expectations";
 import { USDC_MAINNET } from "../lib/mints";
-import { referenceMarker, transactionIncludesReference } from "../lib/solana";
+import { memoInstruction, referenceMarker, solTransferInstruction, transactionIncludesReference } from "../lib/solana";
 
 describe("coin choice", () => {
   it("keeps practice USDC and real USDC apart", () => {
@@ -46,6 +46,19 @@ describe("payment expectations", () => {
 });
 
 describe("Solana Pay reference", () => {
+  it("builds a Solana payment whose last step is the transfer and whose reference is attached", () => {
+    const payer = Keypair.generate().publicKey;
+    const recipient = Keypair.generate().publicKey;
+    const reference = Keypair.generate().publicKey;
+    const memo = memoInstruction("KoboTill bill");
+    const transfer = solTransferInstruction({ payer, recipient, lamports: 51_041_138, reference });
+    expect(memo.keys).toHaveLength(0);
+    expect(memo.data.toString("utf8")).toBe("KoboTill bill");
+    expect(transfer.keys.some((key) => key.pubkey.equals(reference) && !key.isSigner)).toBe(true);
+    expect(transfer.keys[0].pubkey.equals(payer)).toBe(true);
+    expect(transfer.keys[1].pubkey.equals(recipient)).toBe(true);
+  });
+
   it("puts a reference key on a transaction and can find it again", () => {
     const payer = Keypair.generate().publicKey;
     const reference = Keypair.generate().publicKey;

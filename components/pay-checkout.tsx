@@ -373,15 +373,13 @@ function Checkout({ initial }: { initial: PublicInvoice }) {
       ) : null}
       {invoice.cluster !== "mainnet-beta" && publicKey && (balance == null || balance < 20_000_000) ? (
         <div className="note">
-          <p>This wallet needs a little practice Solana for the network fee.</p>
-          <button className="button" type="button" onClick={airdrop}>
-            Add practice Solana
+          <p>This wallet needs practice Solana before it can pay. The public faucet can add it. Paste your wallet address there, then come back.</p>
+          <a className="button" href="https://faucet.solana.com" target="_blank" rel="noopener noreferrer">
+            Open the practice faucet
+          </a>
+          <button className="button-ghost" type="button" onClick={airdrop}>
+            Try adding it from this app
           </button>
-          <p>
-            <a href="https://faucet.solana.com" target="_blank" rel="noopener noreferrer">
-              Or use the public faucet
-            </a>
-          </p>
           {airdropMsg ? <p>{airdropMsg}</p> : null}
         </div>
       ) : null}

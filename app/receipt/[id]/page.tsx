@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { Attribution } from "@/components/attribution";
 import { ReceiptActions } from "@/components/receipt-actions";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { getInvoice, toPublicInvoice } from "@/lib/db";
-import { explorerTxUrl, formatFiat, formatWhen, networkLabel, shortenAddress } from "@/lib/format";
+import { getInvoice, toPublicInvoice, type Invoice } from "@/lib/db";
+import { explorerTxUrl, formatFiat, formatUnitRate, formatWhen, networkLabel, shortenAddress } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +22,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   if (!record) notFound();
   const invoice = toPublicInvoice(record);
   const amount = formatFiat(invoice.amountFiat, invoice.currency);
+  const rate = rateLabel(record);
 
   if (invoice.status !== "paid") {
     return (
@@ -65,6 +66,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
                 {invoice.paidAmount} {invoice.paidSymbol}
               </dd>
             </div>
+            {rate ? (
+              <div>
+                <dt>Rate</dt>
+                <dd>{rate}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>Naira recorded</dt>
               <dd>{invoice.paidNgnValue ? formatFiat(invoice.paidNgnValue, "NGN") : "—"}</dd>
@@ -102,4 +109,15 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       <SiteFooter />
     </>
   );
+}
+
+function rateLabel(invoice: Invoice): string | null {
+  if (invoice.status !== "paid" || !invoice.paidSymbol || !invoice.paidAmount) return null;
+  if (invoice.lockPriceFiat && invoice.lockSymbol === invoice.paidSymbol) {
+    return formatUnitRate(invoice.lockPriceFiat, invoice.currency, invoice.paidSymbol);
+  }
+  const tokens = Number(invoice.paidAmount);
+  const fiat = Number(invoice.amountFiat);
+  if (!(tokens > 0) || !(fiat > 0)) return null;
+  return formatUnitRate(fiat / tokens, invoice.currency, invoice.paidSymbol);
 }

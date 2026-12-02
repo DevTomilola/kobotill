@@ -23,6 +23,21 @@ export function formatFiat(amount: string | number, currency: string): string {
   }).format(value);
 }
 
+function oneUnitOf(currency: Currency): string {
+  return formatFiat(1, currency).replace(/\.00$/, "");
+}
+
+export function formatUnitRate(pricePerToken: string | number, currency: string, symbol: string): string {
+  if (!isCurrency(currency) || !symbol.trim()) return "—";
+  const price = typeof pricePerToken === "number" ? pricePerToken : Number(pricePerToken);
+  if (!Number.isFinite(price) || price <= 0) return "—";
+  if (price >= 0.01) return `1 ${symbol} = ${formatFiat(price, currency)}`;
+  const tokensPerFiat = 1 / price;
+  if (!Number.isFinite(tokensPerFiat)) return "—";
+  const count = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.round(tokensPerFiat));
+  return `${oneUnitOf(currency)} = ${count} ${symbol}`;
+}
+
 export function formatWhen(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

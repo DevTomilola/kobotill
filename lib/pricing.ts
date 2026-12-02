@@ -2,7 +2,7 @@ import { CoinGeckoError, getCoinLogo, getOnchainTokenPayload, getSimplePrices } 
 import { resolveCoinInput } from "./coins";
 import { settleToUsdc } from "./config";
 import type { Currency } from "./format";
-import { formatFiat } from "./format";
+import { formatUnitRate } from "./format";
 import { evaluateLiquidity, parseOnchainToken, safePoolStats } from "./liquidity";
 import { isAllowlistedMint, WRAPPED_SOL } from "./mints";
 import { PRICE_BUFFER_BPS, QuoteError, mulRound, divRound, quoteTokenRaw } from "./quotes";
@@ -150,7 +150,7 @@ export async function buildQuote(invoice: Invoice, mintInput: string): Promise<Q
     tokenAmount: quoted.amount,
     tokenAmountRaw: quoted.raw.toString(),
     priceFiat,
-    priceLabel: `1 ${symbol} = ${formatFiat(priceFiat, currency)}`,
+    priceLabel: formatUnitRate(priceFiat, currency, symbol),
     usdValue,
     ngnValue,
     bufferBps: PRICE_BUFFER_BPS,

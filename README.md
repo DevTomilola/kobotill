@@ -27,7 +27,9 @@ The [Dockerfile](Dockerfile) and [fly.toml](fly.toml) are also enough to host it
 
 ![Create a bill](docs/01-create-bill.png)
 
-![Share the link and wallet QR](docs/02-share-link.png)
+![A paid bill: the receipt in naira, with the SOL amount](docs/04-paid-receipt.png)
+
+The receipt above is a real devnet payment: [view the transaction](https://explorer.solana.com/tx/45TVXHzrnDiSkuZWz4aAGLZj4isT5hf3B5Gt8GZJT5BH5UYDJWrAr8vKTkgsDqr4621bwhmRnSBNTnYZQYbAtNza?cluster=devnet). A test key signed it, and the app confirmed it by itself.
 
 ![Customer payment page](docs/03-pay.png)
 

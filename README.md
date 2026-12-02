@@ -8,9 +8,11 @@ KoboTill was built starting **1 December 2026** for the CoinGecko API × Superte
 
 ## Live demo
 
-Placeholder: `https://YOUR-APP.fly.dev`
+Live: [https://kobotill-b625h.sprites.app](https://kobotill-b625h.sprites.app)
 
-This repository does not deploy itself. The [Dockerfile](Dockerfile) and [fly.toml](fly.toml) are enough to host it as one Node service. After it is up, replace the placeholder above.
+It runs on a Fly.io Sprite (`kobotill` in org `ebenezer-akinrinsola`) on Solana devnet (practice money). The public URL stays up across Sprite sleep and cold boots because the app is registered as an HTTP service on port 8080, with SQLite on the Sprite's persistent disk.
+
+The [Dockerfile](Dockerfile) and [fly.toml](fly.toml) are also enough to host it as a Fly Machines app with a volume for SQLite.
 
 ## What a customer does
 

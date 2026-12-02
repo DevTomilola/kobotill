@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: {},
   serverExternalPackages: ["node:sqlite"],
+  outputFileTracingIncludes: {
+    "/pay/[id]/opengraph-image": ["./assets/fonts/NotoSans-Regular.ttf"],
+  },
 };
 
 export default nextConfig;
